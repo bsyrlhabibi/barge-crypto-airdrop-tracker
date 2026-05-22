@@ -1,0 +1,244 @@
+version: '3.8'
+
+services:
+  # ============================================================================
+  # PostgreSQL Database
+  # ============================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: barge-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-barge_airdrop}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - barge-network
+
+  # ============================================================================
+  # Redis Cache
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: barge-redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - barge-network
+
+  # ============================================================================
+  # Backend API
+  # ============================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../docker/Dockerfile.backend
+    container_name: barge-backend
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3001
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-barge_airdrop}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-your_jwt_secret}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      ETHEREUM_RPC: ${ETHEREUM_RPC}
+      POLYGON_RPC: ${POLYGON_RPC}
+      ARBITRUM_RPC: ${ARBITRUM_RPC}
+      OPTIMISM_RPC: ${OPTIMISM_RPC}
+      BASE_RPC: ${BASE_RPC}
+      AVALANCHE_RPC: ${AVALANCHE_RPC}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/logs:/app/logs
+    networks:
+      - barge-network
+    restart: unless-stopped
+
+  # ============================================================================
+  # Frontend
+  # ============================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/Dockerfile.frontend
+    container_name: barge-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api/v1}
+      NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-http://localhost:3001}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend/app:/app/app
+      - ./frontend/components:/app/components
+      - ./frontend/lib:/app/lib
+      - ./frontend/styles:/app/styles
+    networks:
+      - barge-network
+    restart: unless-stopped
+
+  # ============================================================================
+  # Automation Agent
+  # ============================================================================
+  automation-agent:
+    build:
+      context: ./workers
+      dockerfile: ../docker/Dockerfile.worker
+    container_name: barge-automation-agent
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-barge_airdrop}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      BACKEND_URL: http://backend:3001
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
+      ETHEREUM_RPC: ${ETHEREUM_RPC}
+      POLYGON_RPC: ${POLYGON_RPC}
+      ARBITRUM_RPC: ${ARBITRUM_RPC}
+      OPTIMISM_RPC: ${OPTIMISM_RPC}
+      BASE_RPC: ${BASE_RPC}
+      AVALANCHE_RPC: ${AVALANCHE_RPC}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./workers:/app
+      - ./workers/logs:/app/logs
+    networks:
+      - barge-network
+    restart: unless-stopped
+
+  # ============================================================================
+  # Wallet Monitor Worker
+  # ============================================================================
+  wallet-monitor:
+    build:
+      context: ./workers
+      dockerfile: ../docker/Dockerfile.worker
+    container_name: barge-wallet-monitor
+    command: node wallet-monitor.js
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-barge_airdrop}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      BACKEND_URL: http://backend:3001
+      ETHEREUM_RPC: ${ETHEREUM_RPC}
+      POLYGON_RPC: ${POLYGON_RPC}
+      ARBITRUM_RPC: ${ARBITRUM_RPC}
+      OPTIMISM_RPC: ${OPTIMISM_RPC}
+      BASE_RPC: ${BASE_RPC}
+      AVALANCHE_RPC: ${AVALANCHE_RPC}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./workers:/app
+      - ./workers/logs:/app/logs
+    networks:
+      - barge-network
+    restart: unless-stopped
+
+  # ============================================================================
+  # Notification Worker
+  # ============================================================================
+  notification-worker:
+    build:
+      context: ./workers
+      dockerfile: ../docker/Dockerfile.worker
+    container_name: barge-notification-worker
+    command: node notification-worker.js
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-barge_airdrop}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./workers:/app
+      - ./workers/logs:/app/logs
+    networks:
+      - barge-network
+    restart: unless-stopped
+
+# ============================================================================
+# VOLUMES
+# ============================================================================
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# ============================================================================
+# NETWORKS
+# ============================================================================
+networks:
+  barge-network:
+    driver: bridge

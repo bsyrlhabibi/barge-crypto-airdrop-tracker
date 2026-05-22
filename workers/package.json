@@ -1,0 +1,49 @@
+{
+  "name": "barge-crypto-airdrop-tracker-workers",
+  "version": "1.0.0",
+  "description": "Background workers and automation agent for Crypto Airdrop Tracker",
+  "main": "automation-agent.js",
+  "scripts": {
+    "start": "node automation-agent.js",
+    "dev": "nodemon automation-agent.js",
+    "wallet-monitor": "node wallet-monitor.js",
+    "blockchain-listener": "node blockchain-listener.js",
+    "notification-worker": "node notification-worker.js",
+    "scheduler": "node scheduler.js",
+    "queue-processor": "node queue-processor.js"
+  },
+  "keywords": [
+    "crypto",
+    "airdrop",
+    "automation",
+    "worker",
+    "queue"
+  ],
+  "author": "BARGE Agent",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.3.1",
+    "pg": "^8.11.3",
+    "pg-promise": "^11.5.4",
+    "redis": "^4.6.12",
+    "bull": "^4.11.5",
+    "node-cron": "^3.0.3",
+    "web3": "^4.3.0",
+    "ethers": "^6.10.0",
+    "axios": "^1.6.5",
+    "telegram": "^2.16.0",
+    "discord.js": "^14.14.1",
+    "nodemailer": "^6.9.7",
+    "socket.io-client": "^4.7.2",
+    "winston": "^3.11.0",
+    "moment": "^2.29.4",
+    "lodash": "^4.17.21"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  }
+}
